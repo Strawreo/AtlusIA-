@@ -1,5 +1,9 @@
 """Coordena Steam, catálogo de jogos e recomendador de filmes."""
+import logging
 
+logger = logging.getLogger(__name__)
+
+import asyncio
 import math
 import sys
 from pathlib import Path
@@ -16,6 +20,7 @@ from app.schemas.recommendations import (
     RecommendationsResponse,
 )
 from app.steam import SteamService, SteamServiceError
+from app.tmdb import TMDBService
 
 ML_SOURCE_PATH = PROJECT_ROOT / "ml" / "src"
 ML_ARTIFACTS_PATH = PROJECT_ROOT / "ml" / "artifacts"
@@ -40,10 +45,16 @@ class RecommendationService:
         steam_service: SteamService | None = None,
         game_catalog: GameCatalog | None = None,
         recommender: RecomendadorSemantico | RecomendadorHibrido | None = None,
+        tmdb_service: TMDBService | None = None,
     ) -> None:
         self.steam_service = steam_service or SteamService(settings.steam_api_key)
         self.game_catalog = game_catalog or GameCatalog()
         self.recommender = recommender or self._load_recommender()
+        self.tmdb_service = tmdb_service or TMDBService(
+            api_key=settings.tmdb_api_key,
+            base_url=settings.tmdb_base_url,
+            language=settings.tmdb_language,
+        )
 
     @staticmethod
     def _load_recommender() -> RecomendadorSemantico | RecomendadorHibrido:
@@ -142,23 +153,23 @@ class RecommendationService:
                     for game in enriched_games[:PROFILE_PREVIEW_SIZE]
                 ],
             ),
-            movies=[self._to_movie(row) for row in movies.to_dict(orient="records")],
+            movies=[await self._to_movie(row) for row in movies.to_dict(orient="records")],
         )
 
-    @classmethod
-    def _to_movie(cls, row: dict[str, Any]) -> Movie:
-        movie_id = cls._optional_string(row.get("imdb_id"))
-        if movie_id is None:
-            movie_id = cls._required_string(row.get("id"), "id")
+    async def _to_movie(self, row: dict[str, Any]) -> Movie:
+        movie_id = self._optional_string(row.get("imdb_id")) or self._required_string(row.get("id"), "id")
 
-        poster_path = cls._optional_string(row.get("poster_path"))
+        poster_path = self._optional_string(row.get("poster_path"))
+        if poster_path is None:
+            poster_path = await self._fetch_poster_path(movie_id)
+
         poster_url = (
             f"{TMDB_POSTER_BASE_URL}{poster_path}"
             if poster_path is not None
-            else cls._optional_string(row.get("poster_url"))
+            else self._optional_string(row.get("poster_url"))
         )
 
-        score = cls._optional_float(row.get("score"))
+        score = self._optional_float(row.get("score"))
         if score is None:
             raise ValueError(f"O recomendador retornou um score inválido para {row.get('title')}.")
 
@@ -171,18 +182,39 @@ class RecommendationService:
             because = []
 
         raw_year = row.get("year")
-        year = int(raw_year) if isinstance(raw_year, (int, float)) and math.isfinite(raw_year) else cls._year(row.get("release_date"))
+        if isinstance(raw_year, (int, float)) and math.isfinite(raw_year):
+            year = int(raw_year)
+        else:
+            year = self._year(row.get("release_date"))
 
         return Movie(
             id=movie_id,
-            title=cls._required_string(row.get("title"), "title"),
+            title=self._required_string(row.get("title"), "title"),
             year=year,
-            genres=cls._string_list(row.get("genres") or row.get("generos")),
-            rating=cls._optional_float(row.get("rating") or row.get("vote_average")),
+            genres=self._string_list(row.get("genres") or row.get("generos")),
+            rating=self._optional_float(row.get("rating") or row.get("vote_average")),
             poster_url=poster_url,
             score=score,
             because=because,
         )
+
+    async def _fetch_poster_path(self, external_id: str) -> str | None:
+        if not external_id or not settings.tmdb_api_key:
+            return None
+        try:
+            if external_id.startswith("tt"):
+                data = await self.tmdb_service.find_by_imdb_id(external_id)
+                results = (data or {}).get("movie_results") or []
+                movie = results[0] if results else None
+            elif external_id.isdigit():
+                movie = await self.tmdb_service.get_movie(int(external_id))
+            else:
+                return None
+        except Exception as exc:
+            logger.warning("Falha ao buscar poster TMDB %s: %s", external_id, exc)
+            return None
+        path = (movie or {}).get("poster_path")
+        return path if isinstance(path, str) and path.strip() else None
 
     @staticmethod
     def _required_string(value: object, field: str) -> str:
