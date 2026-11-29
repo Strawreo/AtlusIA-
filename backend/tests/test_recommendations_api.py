@@ -1,6 +1,8 @@
 """Testes do contrato HTTP de recomendações."""
 
+import asyncio
 import unittest
+from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
 
@@ -12,6 +14,7 @@ from app.schemas.recommendations import (
     RecommendationsResponse,
 )
 from app.steam import SteamServiceError
+from app.tmdb import TMDBService
 
 
 class FakeRecommendationService:
@@ -95,6 +98,10 @@ class RecommendationsApiTests(unittest.TestCase):
     def test_recommendation_service_to_movie_semantic_contract(self) -> None:
         from app.recommendation_service import RecommendationService
 
+        tmdb_mock = MagicMock(spec=TMDBService)
+        tmdb_mock.get_movie = MagicMock(return_value=None)
+        service = RecommendationService(tmdb_service=tmdb_mock)
+
         row = {
             "id": "tt0058131",
             "title": "The Mystery of Thug Island",
@@ -104,7 +111,7 @@ class RecommendationsApiTests(unittest.TestCase):
             "score": 0.52,
             "because": ["Gêneros: Action", "Temas: island"],
         }
-        movie = RecommendationService._to_movie(row)
+        movie = asyncio.run(service._to_movie(row))
         self.assertEqual(movie.id, "tt0058131")
         self.assertEqual(movie.title, "The Mystery of Thug Island")
         self.assertEqual(movie.year, 1964)
