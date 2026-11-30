@@ -13,7 +13,7 @@ Arquitetura e Fluxo de Inferência:
    - sim_texto = X_filmes @ u_texto.T
    - sim_genero = G_filmes @ u_genero.T
    - Score = alpha * sim_texto + (1 - alpha) * sim_genero + beta * rating_norm
-5. Filtro de elegibilidade (votes >= 1000) e ordenação Top-K em < 15 ms.
+5. Filtro de elegibilidade (votes >= 10000) e ordenação Top-K em < 15 ms.
 6. Geração de justificativas explicativas ("por_que" / "because") com os termos e
    gêneros de maior contribuição no produto vetorial.
 """
@@ -33,9 +33,9 @@ from sklearn.preprocessing import normalize
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_ALPHA = 0.50
-DEFAULT_BETA = 0.15
-DEFAULT_MIN_VOTOS = 1000
+DEFAULT_ALPHA = 0.25
+DEFAULT_BETA = 0.40
+DEFAULT_MIN_VOTOS = 10000
 
 GENEROS_IMDB_PADRAO = [
     "Action", "Adventure", "Animation", "Biography", "Comedy", "Crime",
@@ -98,10 +98,8 @@ class RecomendadorSemantico:
         else:
             self.classes = artefatos.get("classes", GENEROS_IMDB_PADRAO)
 
-        config = artefatos.get("config", {})
-        self.alpha = config.get("ALPHA", self.alpha)
-        self.beta = config.get("BETA", self.beta)
-        self.min_votos = config.get("MIN_VOTOS_FILME", self.min_votos)
+        # Os parâmetros de inferência são controlados pelo código atual.
+        # Configurações antigas persistidas no artefato não sobrescrevem o benchmark.
 
         self.jogos = pd.read_parquet(self.caminho / "catalogo_jogos.parquet")
         self.filmes = pd.read_parquet(self.caminho / "catalogo_filmes.parquet")

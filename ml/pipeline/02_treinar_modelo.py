@@ -3,7 +3,7 @@
 Modularizado a partir da seção 2 do notebook ModeloProjeto.ipynb.
 
 Passo a passo:
-1. Carrega steam_tratado.parquet e filmes_tratado.parquet.
+1. Carrega steam_tratado.parquet e o catálogo de filmes completo do modelo.
 2. Monta o texto de cada item (gêneros + tags/keywords + sinopse).
 3. Ajusta o TF-IDF conjunto e filtra o vocabulário compartilhado (frequência >= 5 em ambos).
 4. Treina o classificador de 21 gêneros do IMDb (OneVsRestClassifier + LogisticRegression).
@@ -25,9 +25,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.multiclass import OneVsRestClassifier
 from sklearn.preprocessing import MultiLabelBinarizer, normalize
 
-ALPHA = 0.50
-BETA = 0.15
-MIN_VOTOS_FILME = 1000
+ALPHA = 0.25
+BETA = 0.40
+MIN_VOTOS_FILME = 10000
 MIN_OCORRENCIAS = 5
 
 GENEROS_IMDB = [
@@ -39,7 +39,9 @@ GENEROS_IMDB = [
 
 
 def montar_texto(generos, tags, descricao, peso=2):
-    rotulos = ", ".join(generos + tags)
+    generos_lista = generos.tolist() if hasattr(generos, "tolist") else list(generos or [])
+    tags_lista = tags.tolist() if hasattr(tags, "tolist") else list(tags or [])
+    rotulos = ", ".join(generos_lista + tags_lista)
     partes = [rotulos] * peso if rotulos else []
     if descricao:
         partes.append(str(descricao))
@@ -90,7 +92,15 @@ def treinar_modelo(caminho_steam: Path, caminho_filmes: Path, pasta_saida: Path)
     # 4. Classificador de Gêneros
     print("Treinando classificador de gêneros...")
     mlb = MultiLabelBinarizer(classes=sorted(GENEROS_IMDB))
-    Y_filmes = mlb.fit_transform(filmes["genres"].map(lambda gs: [g for g in gs if g in GENEROS_IMDB] if isinstance(gs, list) else []))
+    Y_filmes = mlb.fit_transform(
+        filmes["genres"].map(
+            lambda gs: [
+                g
+                for g in (gs.tolist() if hasattr(gs, "tolist") else gs if isinstance(gs, list) else [])
+                if g in GENEROS_IMDB
+            ]
+        )
+    )
 
     X_desc = normalize(vectorizer.transform(filmes["description"].fillna(""))[:, compartilhado])
     tem_genero = (Y_filmes.sum(axis=1) > 0) & (np.asarray((X_desc > 0).sum(axis=1)).ravel() >= 3)
@@ -115,7 +125,12 @@ def treinar_modelo(caminho_steam: Path, caminho_filmes: Path, pasta_saida: Path)
         "clf": clf,
         "mlb": mlb,
         "vocab": vocab_final,
-        "config": {"ALPHA": ALPHA, "BETA": BETA, "MIN_VOTOS_FILME": MIN_VOTOS_FILME},
+        "config": {
+            "ALPHA": ALPHA,
+            "BETA": BETA,
+            "MIN_VOTOS_FILME": MIN_VOTOS_FILME,
+            "MIN_OCORRENCIAS": MIN_OCORRENCIAS,
+        },
     }, pasta_saida / "artefatos_modelo.joblib", compress=3)
 
     jogos[["appID", "name", "genres"]].to_parquet(pasta_saida / "catalogo_jogos.parquet", index=False)
@@ -128,7 +143,10 @@ def treinar_modelo(caminho_steam: Path, caminho_filmes: Path, pasta_saida: Path)
 def main():
     parser = argparse.ArgumentParser(description="Treina e exporta o modelo semântico.")
     parser.add_argument("--steam", default="ml/artifacts/steam_tratado.parquet")
-    parser.add_argument("--filmes", default="ml/artifacts/filmes_tratado.parquet")
+    parser.add_argument(
+        "--filmes",
+        default="ml/artifacts/modelo_final/catalogo_filmes.parquet",
+    )
     parser.add_argument("--out", default="ml/artifacts/modelo_final")
     args = parser.parse_args()
 
