@@ -44,6 +44,7 @@ data/raw/
 
 # Artefatos grandes de ML baixados dinamicamente via GitHub Releases
 ml/artifacts/steam_tratado.parquet
+ml/artifacts/steamspy_cache/
 ml/artifacts/*.tmp
 *.parquet.tmp
 
