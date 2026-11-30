@@ -6,8 +6,13 @@ ModeloProjeto.ipynb e medindo HitRate@10, MRR@10, HitRate@20 e MRR@20.
 
 Uso:
     .venv\\Scripts\\python ml/pipeline/05_benchmark_semantico.py
+    .venv\\Scripts\\python ml/pipeline/05_benchmark_semantico.py \
+        --model-dir ml/artifacts/modelo_filtro_experimental \
+        --steam-parquet ml/artifacts/steam_tratado_filtro_experimental.parquet \
+        --report ml/experiments/benchmark_filtro_experimental.md
 """
 
+import argparse
 from pathlib import Path
 import sys
 import time
@@ -28,9 +33,9 @@ from recomendador.filmes_semantico import (  # noqa: E402
     RecomendadorSemantico,
 )
 
-MODEL_DIR = PROJECT_ROOT / "ml" / "artifacts" / "modelo_final"
-STEAM_PARQUET = PROJECT_ROOT / "ml" / "artifacts" / "steam_tratado.parquet"
-REPORT_PATH = PROJECT_ROOT / "ml" / "experiments" / "benchmark_semantico.md"
+DEFAULT_MODEL_DIR = PROJECT_ROOT / "ml" / "artifacts" / "modelo_final"
+DEFAULT_STEAM_PARQUET = PROJECT_ROOT / "ml" / "artifacts" / "steam_tratado.parquet"
+DEFAULT_REPORT_PATH = PROJECT_ROOT / "ml" / "experiments" / "benchmark_semantico.md"
 
 CASOS_PROXY = [
     ("Alien: Isolation", r"\bAlien\b|Aliens"),
@@ -48,10 +53,13 @@ BETAS = [0.0, 0.05, 0.10, 0.15, 0.25, 0.40]
 MIN_VOTOS_LIST = [500, 1000, 5000, 10000]
 
 
-def resolver_casos(rec: RecomendadorSemantico) -> list[tuple[int, str, str]]:
+def resolver_casos(
+    rec: RecomendadorSemantico,
+    steam_parquet: Path = DEFAULT_STEAM_PARQUET,
+) -> list[tuple[int, str, str]]:
     """Resolve cada query de jogo para o appID presente no modelo."""
-    if STEAM_PARQUET.is_file():
-        steam_df = pd.read_parquet(STEAM_PARQUET, columns=["appID", "name", "total_reviews"])
+    if steam_parquet.is_file():
+        steam_df = pd.read_parquet(steam_parquet, columns=["appID", "name", "total_reviews"])
         steam_df = steam_df[steam_df["appID"].isin(rec.appid_to_idx)]
     else:
         steam_df = rec.jogos.copy()
@@ -140,10 +148,26 @@ def df_to_markdown(df: pd.DataFrame) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Benchmarka e compara configurações do recomendador semântico.")
+    parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR, help="Diretório dos artefatos do modelo.")
+    parser.add_argument(
+        "--steam-parquet",
+        type=Path,
+        default=DEFAULT_STEAM_PARQUET,
+        help="Catálogo Steam usado para resolver os casos proxy.",
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=DEFAULT_REPORT_PATH,
+        help="Relatório Markdown de saída.",
+    )
+    args = parser.parse_args()
+
     t0 = time.perf_counter()
-    rec = RecomendadorSemantico(MODEL_DIR)
+    rec = RecomendadorSemantico(args.model_dir)
     votos_filmes = rec.filmes["votes"].fillna(0).to_numpy()
-    casos = resolver_casos(rec)
+    casos = resolver_casos(rec, args.steam_parquet)
 
     print(f"\nModelo carregado em {time.perf_counter() - t0:.2f}s.")
     print(
@@ -224,8 +248,8 @@ def main() -> None:
             print(f"  * {d['jogo']:<35} -> {status} | Top-3: {d['top3']}")
 
     # Mantém o histórico de execuções em um único relatório.
-    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(REPORT_PATH, "a", encoding="utf-8") as f:
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    with open(args.report, "a", encoding="utf-8") as f:
         f.write(
             "\n## Execução automatizada — "
             f"{datetime.now().astimezone().isoformat(timespec='seconds')}\n\n"
@@ -252,7 +276,7 @@ def main() -> None:
                 f.write(f"- **{d['jogo']}**: {status} — Top-3: {', '.join(d['top3'])}\n")
             f.write("\n")
 
-    print(f"\nRelatório atualizado em: {REPORT_PATH}")
+    print(f"\nRelatório atualizado em: {args.report}")
 
 
 if __name__ == "__main__":
