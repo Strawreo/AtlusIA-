@@ -160,8 +160,9 @@ class RecommendationService:
         movie_id = self._optional_string(row.get("imdb_id")) or self._required_string(row.get("id"), "id")
 
         poster_path = self._optional_string(row.get("poster_path"))
+        tmdb_id: int | None = None
         if poster_path is None:
-            poster_path = await self._fetch_poster_path(movie_id)
+            poster_path, tmdb_id = await self._fetch_poster_and_tmdb_id(movie_id)
 
         poster_url = (
             f"{TMDB_POSTER_BASE_URL}{poster_path}"
@@ -194,13 +195,14 @@ class RecommendationService:
             genres=self._string_list(row.get("genres") or row.get("generos")),
             rating=self._optional_float(row.get("rating") or row.get("vote_average")),
             poster_url=poster_url,
+            tmdb_id=tmdb_id,
             score=score,
             because=because,
         )
 
-    async def _fetch_poster_path(self, external_id: str) -> str | None:
+    async def _fetch_poster_and_tmdb_id(self, external_id: str) -> tuple[str | None, int | None]:
         if not external_id or not settings.tmdb_api_key:
-            return None
+            return None, None
         try:
             if external_id.startswith("tt"):
                 data = await self.tmdb_service.find_by_imdb_id(external_id)
@@ -209,12 +211,19 @@ class RecommendationService:
             elif external_id.isdigit():
                 movie = await self.tmdb_service.get_movie(int(external_id))
             else:
-                return None
+                return None, None
         except Exception as exc:
             logger.warning("Falha ao buscar poster TMDB %s: %s", external_id, exc)
-            return None
+            return None, None
         path = (movie or {}).get("poster_path")
-        return path if isinstance(path, str) and path.strip() else None
+        tmdb_id_raw = (movie or {}).get("id")
+        poster_path = path if isinstance(path, str) and path.strip() else None
+        tmdb_id_value: int | None = None
+        if isinstance(tmdb_id_raw, int):
+            tmdb_id_value = tmdb_id_raw
+        elif isinstance(tmdb_id_raw, str) and tmdb_id_raw.isdigit():
+            tmdb_id_value = int(tmdb_id_raw)
+        return poster_path, tmdb_id_value
 
     @staticmethod
     def _required_string(value: object, field: str) -> str:

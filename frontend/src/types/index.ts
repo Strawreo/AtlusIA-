@@ -17,6 +17,7 @@ export type Movie = {
   genres: string[];
   rating: number | null;
   posterUrl: string | null;
+  tmdbId: number | null;
   score: number;
   because: string[];
 };
