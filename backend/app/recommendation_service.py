@@ -74,7 +74,12 @@ class RecommendationService:
         )
 
         if has_semantic:
-            return RecomendadorSemantico(caminho_modelo=semantic_dir)
+            return RecomendadorSemantico(
+                caminho_modelo=semantic_dir,
+                alpha=0.25,
+                beta=0.40,
+                min_votos=10000,
+            )
 
         # 2. Fallback para o modelo legado caso modelo_final não esteja presente
         movies_path = ML_ARTIFACTS_PATH / "filmes.parquet"
