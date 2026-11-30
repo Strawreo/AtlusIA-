@@ -30,6 +30,7 @@ class Movie(CamelModel):
     genres: list[str]
     rating: float | None
     poster_url: str | None
+    tmdb_id: int | None = None
     score: float
     because: list[str] = Field(default_factory=list)
 
