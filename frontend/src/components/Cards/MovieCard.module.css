@@ -32,6 +32,19 @@
   z-index: 2;
 }
 
+.posterLink {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+}
+
+.posterLink:hover .poster {
+  transform: scale(1.04);
+}
+
 .card:hover .poster {
   transform: scale(1.04);
 }

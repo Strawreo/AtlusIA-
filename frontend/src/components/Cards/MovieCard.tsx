@@ -10,24 +10,44 @@ interface MovieCardProps {
 export const MovieCard: React.FC<MovieCardProps> = ({ movie }) => {
   const matchPercentage = Math.round(movie.score * 100);
 
+  const posterContent = (
+    <>
+      {movie.posterUrl ? (
+        <img
+          src={movie.posterUrl}
+          alt={movie.title}
+          className={styles.poster}
+          loading="lazy"
+          onError={(e) => {
+            // Image fallback if load fails
+            (e.target as HTMLElement).style.display = "none";
+          }}
+        />
+      ) : null}
+      <div className={styles.posterFallback}>
+        <Film size={40} className={styles.fallbackIcon} />
+      </div>
+    </>
+  );
+
+  const posterLink =
+    movie.tmdbId ? (
+      <a
+        href={`https://www.themoviedb.org/movie/${movie.tmdbId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={styles.posterLink}
+      >
+        {posterContent}
+      </a>
+    ) : (
+      posterContent
+    );
+
   return (
     <div className={styles.card}>
       <div className={styles.posterContainer}>
-        {movie.posterUrl ? (
-          <img
-            src={movie.posterUrl}
-            alt={movie.title}
-            className={styles.poster}
-            loading="lazy"
-            onError={(e) => {
-              // Image fallback if load fails
-              (e.target as HTMLElement).style.display = "none";
-            }}
-          />
-        ) : null}
-        <div className={styles.posterFallback}>
-          <Film size={40} className={styles.fallbackIcon} />
-        </div>
+        {posterLink}
 
         <div className={styles.scoreBadge}>
           <Sparkles size={13} />
